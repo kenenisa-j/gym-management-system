@@ -1,0 +1,21 @@
+services:
+  postgres:
+    image: postgres:16
+    container_name: gms-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: gym_management
+      POSTGRES_USER: gms_user
+      POSTGRES_PASSWORD: gms_local_password
+    ports:
+      - "5432:5432"
+    volumes:
+      - gms_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: [ "CMD-SHELL", "pg_isready -U gms_user -d gym_management" ]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+
+volumes:
+  gms_postgres_data:
