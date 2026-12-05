@@ -1,0 +1,1274 @@
+generator client {
+  provider        = "prisma-client"
+  output          = "../src/generated/prisma"
+  previewFeatures = ["views", "partialIndexes"]
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model attendance {
+  id               BigInt          @id @default(autoincrement())
+  member_id        BigInt
+  membership_id    BigInt?
+  local_date       DateTime        @db.Date
+  checked_in_at    DateTime        @default(now()) @db.Timestamptz(6)
+  checked_out_at   DateTime?       @db.Timestamptz(6)
+  auto_closed      Boolean         @default(false)
+  check_in_method  checkin_method
+  check_out_method checkin_method?
+  qr_token_id      BigInt?
+  recorded_by      BigInt?
+  override_reason  String?
+  members          members         @relation(fields: [member_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  memberships      memberships?    @relation(fields: [membership_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  qr_tokens        qr_tokens?      @relation(fields: [qr_token_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users            users?          @relation(fields: [recorded_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@unique([member_id, local_date], map: "attendance_one_per_day")
+  @@index([local_date], map: "attendance_date_idx")
+  @@index([local_date], map: "attendance_open_idx", where: raw("(checked_out_at IS NULL)"))
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model audit_logs {
+  id          BigInt   @id @default(autoincrement())
+  actor_id    BigInt?
+  action      String
+  entity_type String
+  entity_id   String?
+  before_data Json?
+  after_data  Json?
+  ip_address  String?  @db.Inet
+  user_agent  String?
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  users       users?   @relation(fields: [actor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([actor_id, created_at(sort: Desc)], map: "audit_actor_idx")
+  @@index([entity_type, entity_id], map: "audit_entity_idx")
+  @@index([created_at(sort: Desc)], map: "audit_time_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model auth_codes {
+  id          BigInt       @id @default(autoincrement())
+  user_id     BigInt
+  purpose     code_purpose
+  channel     code_channel
+  code_hash   String
+  expires_at  DateTime     @db.Timestamptz(6)
+  consumed_at DateTime?    @db.Timestamptz(6)
+  attempts    Int          @default(0) @db.SmallInt
+  created_at  DateTime     @default(now()) @db.Timestamptz(6)
+  users       users        @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id, purpose, created_at(sort: Desc)], map: "auth_codes_user_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model body_measurements {
+  id           BigInt   @id @default(autoincrement())
+  member_id    BigInt
+  measured_on  DateTime @default(dbgenerated("gym_today()")) @db.Date
+  weight_kg    Decimal? @db.Decimal(5, 2)
+  height_cm    Decimal? @db.Decimal(5, 1)
+  chest_cm     Decimal? @db.Decimal(5, 1)
+  waist_cm     Decimal? @db.Decimal(5, 1)
+  arm_cm       Decimal? @db.Decimal(5, 1)
+  thigh_cm     Decimal? @db.Decimal(5, 1)
+  body_fat_pct Decimal? @db.Decimal(4, 1)
+  notes        String?
+  recorded_by  BigInt
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+  members      members  @relation(fields: [member_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users        users    @relation(fields: [recorded_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([member_id, measured_on(sort: Desc)], map: "measurements_member_idx")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model checkin_attempts {
+  id           BigInt         @id @default(autoincrement())
+  member_id    BigInt?
+  attempted_at DateTime       @default(now()) @db.Timestamptz(6)
+  method       checkin_method
+  result       checkin_result
+  qr_token_id  BigInt?
+  recorded_by  BigInt?
+  ip_address   String?        @db.Inet
+  user_agent   String?
+  members      members?       @relation(fields: [member_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  qr_tokens    qr_tokens?     @relation(fields: [qr_token_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users        users?         @relation(fields: [recorded_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([member_id, attempted_at(sort: Desc)], map: "checkin_attempts_member_idx")
+  @@index([attempted_at(sort: Desc)], map: "checkin_attempts_time_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model equipment_items {
+  id                    BigInt                  @id @default(autoincrement())
+  name                  String
+  category              String?
+  purchased_on          DateTime?               @db.Date
+  purchase_cost         Decimal?                @db.Decimal(12, 2)
+  condition             equipment_condition     @default(good)
+  location              String?
+  notes                 String?
+  is_active             Boolean                 @default(true)
+  equipment_maintenance equipment_maintenance[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model equipment_maintenance {
+  id              BigInt          @id @default(autoincrement())
+  item_id         BigInt
+  performed_on    DateTime        @db.Date
+  description     String
+  cost            Decimal         @default(0) @db.Decimal(12, 2)
+  recorded_by     BigInt?
+  equipment_items equipment_items @relation(fields: [item_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users           users?          @relation(fields: [recorded_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model equipment_type_translations {
+  equipment_type_id Int             @db.SmallInt
+  language          language_code
+  name              String
+  equipment_types   equipment_types @relation(fields: [equipment_type_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([equipment_type_id, language])
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model equipment_types {
+  id                          Int                           @id @default(autoincrement()) @db.SmallInt
+  name                        String                        @unique
+  equipment_type_translations equipment_type_translations[]
+  exercises                   exercises[]
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model exercise_secondary_muscles {
+  exercise_id     BigInt
+  muscle_group_id Int           @db.SmallInt
+  exercises       exercises     @relation(fields: [exercise_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  muscle_groups   muscle_groups @relation(fields: [muscle_group_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([exercise_id, muscle_group_id])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model exercise_translations {
+  exercise_id  BigInt
+  language     language_code
+  name         String
+  instructions String?
+  updated_by   BigInt?
+  updated_at   DateTime      @default(now()) @db.Timestamptz(6)
+  exercises    exercises     @relation(fields: [exercise_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users        users?        @relation(fields: [updated_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([exercise_id, language])
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model exercises {
+  id                         BigInt                       @id @default(autoincrement())
+  name                       String
+  primary_muscle_id          Int                          @db.SmallInt
+  equipment_id               Int                          @db.SmallInt
+  exercise_type              exercise_type                @default(strength)
+  difficulty                 difficulty_level             @default(beginner)
+  instructions               String?
+  is_active                  Boolean                      @default(true)
+  created_by                 BigInt?
+  created_at                 DateTime                     @default(now()) @db.Timestamptz(6)
+  updated_at                 DateTime                     @default(now()) @db.Timestamptz(6)
+  exercise_secondary_muscles exercise_secondary_muscles[]
+  exercise_translations      exercise_translations[]
+  users                      users?                       @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  equipment_types            equipment_types              @relation(fields: [equipment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  muscle_groups              muscle_groups                @relation(fields: [primary_muscle_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  workout_day_exercises      workout_day_exercises[]
+  workout_logs               workout_logs[]
+
+  @@index([primary_muscle_id, equipment_id, difficulty], map: "exercises_filter_idx", where: raw("is_active"))
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model expenses {
+  id                                BigInt           @id @default(autoincrement())
+  category                          expense_category
+  amount                            Decimal          @db.Decimal(12, 2)
+  spent_on                          DateTime         @default(dbgenerated("gym_today()")) @db.Date
+  description                       String?
+  receipt_url                       String?
+  recorded_by                       BigInt
+  voided_at                         DateTime?        @db.Timestamptz(6)
+  voided_by                         BigInt?
+  void_reason                       String?
+  created_at                        DateTime         @default(now()) @db.Timestamptz(6)
+  updated_at                        DateTime         @default(now()) @db.Timestamptz(6)
+  users_expenses_recorded_byTousers users            @relation("expenses_recorded_byTousers", fields: [recorded_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_expenses_voided_byTousers   users?           @relation("expenses_voided_byTousers", fields: [voided_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([spent_on], map: "expenses_spent_idx", where: raw("(voided_at IS NULL)"))
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model fitness_assessments {
+  id          BigInt   @id @default(autoincrement())
+  member_id   BigInt
+  trainer_id  BigInt
+  assessed_on DateTime @default(dbgenerated("gym_today()")) @db.Date
+  summary     String
+  goals       String?
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  members     members  @relation(fields: [member_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  trainers    trainers @relation(fields: [trainer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([member_id, assessed_on(sort: Desc)], map: "assessments_member_idx")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model gateway_webhook_events {
+  id              BigInt    @id @default(autoincrement())
+  provider        String
+  tx_ref          String?
+  event_type      String?
+  payload         Json
+  payload_hash    String    @unique
+  signature_valid Boolean
+  received_at     DateTime  @default(now()) @db.Timestamptz(6)
+  processed_at    DateTime? @db.Timestamptz(6)
+
+  @@index([tx_ref], map: "gateway_events_tx_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model gym_settings {
+  id                     Int           @id @default(1) @db.SmallInt
+  gym_name               String        @default("My Gym")
+  logo_url               String?
+  phone                  String?
+  email                  String?
+  address                String?
+  currency               String        @default("ETB") @db.Char(3)
+  timezone               String        @default("Africa/Addis_Ababa")
+  default_language       language_code @default(en)
+  capacity               Int?
+  opening_time           DateTime      @default(dbgenerated("'06:00:00'::time without time zone")) @db.Time(6)
+  closing_time           DateTime      @default(dbgenerated("'21:00:00'::time without time zone")) @db.Time(6)
+  grace_days             Int           @default(0) @db.SmallInt
+  auto_close_open_visits Boolean       @default(true)
+  busy_quiet_below_pct   Int           @default(20) @db.SmallInt
+  busy_busy_above_pct    Int           @default(60) @db.SmallInt
+  updated_by             BigInt?
+  updated_at             DateTime      @default(now()) @db.Timestamptz(6)
+  users                  users?        @relation(fields: [updated_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model import_batch_rows {
+  id             BigInt         @id @default(autoincrement())
+  batch_id       BigInt
+  row_number     Int
+  raw            Json
+  status         String
+  error_message  String?
+  member_id      BigInt?
+  import_batches import_batches @relation(fields: [batch_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  members        members?       @relation(fields: [member_id], references: [id], onUpdate: NoAction)
+
+  @@unique([batch_id, row_number])
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model import_batches {
+  id                                     BigInt              @id @default(autoincrement())
+  file_name                              String
+  status                                 import_status       @default(previewed)
+  total_rows                             Int                 @default(0)
+  created_rows                           Int                 @default(0)
+  error_rows                             Int                 @default(0)
+  created_by                             BigInt
+  created_at                             DateTime            @default(now()) @db.Timestamptz(6)
+  committed_at                           DateTime?           @db.Timestamptz(6)
+  undone_at                              DateTime?           @db.Timestamptz(6)
+  undone_by                              BigInt?
+  import_batch_rows                      import_batch_rows[]
+  users_import_batches_created_byTousers users               @relation("import_batches_created_byTousers", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_import_batches_undone_byTousers  users?              @relation("import_batches_undone_byTousers", fields: [undone_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  members                                members[]
+  memberships                            memberships[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model member_notes {
+  id         BigInt   @id @default(autoincrement())
+  member_id  BigInt
+  author_id  BigInt
+  body       String
+  is_private Boolean  @default(true)
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  users      users    @relation(fields: [author_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  members    members  @relation(fields: [member_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([member_id, created_at(sort: Desc)], map: "member_notes_member_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This table contains exclusion constraints and requires additional setup for migrations. Visit https://pris.ly/d/exclusion-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model member_trainer_assignments {
+  id          BigInt    @id @default(autoincrement())
+  member_id   BigInt
+  trainer_id  BigInt
+  start_date  DateTime  @default(dbgenerated("gym_today()")) @db.Date
+  end_date    DateTime? @db.Date
+  reason      String?
+  assigned_by BigInt?
+  created_at  DateTime  @default(now()) @db.Timestamptz(6)
+  users       users?    @relation(fields: [assigned_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  members     members   @relation(fields: [member_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  trainers    trainers  @relation(fields: [trainer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([member_id, start_date(sort: Desc)], map: "trainer_assignments_member_idx")
+  @@index([trainer_id, end_date], map: "trainer_assignments_trainer_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model member_workout_plans {
+  id               BigInt             @id @default(autoincrement())
+  member_id        BigInt             @unique(map: "one_active_plan_per_member", where: raw("(status = 'active'::assignment_status)"))
+  plan_id          BigInt
+  assigned_by      BigInt
+  start_date       DateTime           @db.Date
+  end_date         DateTime?          @db.Date
+  status           assignment_status  @default(active)
+  ended_at         DateTime?          @db.Timestamptz(6)
+  end_reason       String?
+  created_at       DateTime           @default(now()) @db.Timestamptz(6)
+  trainers         trainers           @relation(fields: [assigned_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  members          members            @relation(fields: [member_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  workout_plans    workout_plans      @relation(fields: [plan_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  workout_sessions workout_sessions[]
+
+  @@index([member_id, start_date(sort: Desc)], map: "assignments_member_idx")
+  @@index([plan_id], map: "assignments_plan_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model members {
+  id                                            BigInt                         @id @default(autoincrement())
+  user_id                                       BigInt                         @unique
+  membership_code                               String                         @unique @default(dbgenerated("('GYM-'::text || lpad((nextval('member_code_seq'::regclass))::text, 6, '0'::text))"))
+  gender                                        gender_type?
+  date_of_birth                                 DateTime?                      @db.Date
+  address                                       String?
+  emergency_contact_name                        String?
+  emergency_contact_phone                       String?
+  registered_on                                 DateTime                       @default(dbgenerated("gym_today()")) @db.Date
+  manual_status                                 member_manual_status           @default(none)
+  manual_status_reason                          String?
+  manual_status_changed_at                      DateTime?                      @db.Timestamptz(6)
+  manual_status_changed_by                      BigInt?
+  import_batch_id                               BigInt?
+  created_by                                    BigInt?
+  created_at                                    DateTime                       @default(now()) @db.Timestamptz(6)
+  updated_at                                    DateTime                       @default(now()) @db.Timestamptz(6)
+  attendance                                    attendance[]
+  body_measurements                             body_measurements[]
+  checkin_attempts                              checkin_attempts[]
+  fitness_assessments                           fitness_assessments[]
+  import_batch_rows                             import_batch_rows[]
+  member_notes                                  member_notes[]
+  member_trainer_assignments                    member_trainer_assignments[]
+  member_workout_plans                          member_workout_plans?
+  users_members_created_byTousers               users?                         @relation("members_created_byTousers", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  import_batches                                import_batches?                @relation(fields: [import_batch_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_members_manual_status_changed_byTousers users?                         @relation("members_manual_status_changed_byTousers", fields: [manual_status_changed_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_members_user_idTousers                  users                          @relation("members_user_idTousers", fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  memberships                                   memberships[]
+  payment_gateway_transactions                  payment_gateway_transactions[]
+  payments                                      payments[]
+  workout_plans                                 workout_plans[]
+  workout_sessions                              workout_sessions[]
+
+  @@index([import_batch_id], map: "members_import_idx", where: raw("(import_batch_id IS NOT NULL)"))
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model membership_events {
+  id            BigInt           @id @default(autoincrement())
+  membership_id BigInt
+  event_type    membership_event
+  details       Json             @default("{}")
+  actor_id      BigInt?
+  created_at    DateTime         @default(now()) @db.Timestamptz(6)
+  users         users?           @relation(fields: [actor_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  memberships   memberships      @relation(fields: [membership_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([membership_id, created_at], map: "membership_events_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This table contains exclusion constraints and requires additional setup for migrations. Visit https://pris.ly/d/exclusion-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model membership_freezes {
+  id            BigInt      @id @default(autoincrement())
+  membership_id BigInt
+  freeze_start  DateTime    @db.Date
+  freeze_end    DateTime?   @db.Date
+  reason        String
+  created_by    BigInt?
+  created_at    DateTime    @default(now()) @db.Timestamptz(6)
+  users         users?      @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  memberships   memberships @relation(fields: [membership_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model membership_plan_translations {
+  plan_id          BigInt
+  language         language_code
+  name             String
+  description      String?
+  updated_by       BigInt?
+  updated_at       DateTime         @default(now()) @db.Timestamptz(6)
+  membership_plans membership_plans @relation(fields: [plan_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  users            users?           @relation(fields: [updated_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@id([plan_id, language])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model membership_plans {
+  id                           BigInt                         @id @default(autoincrement())
+  name                         String                         @unique
+  duration_days                Int
+  price                        Decimal                        @db.Decimal(12, 2)
+  description                  String?
+  benefits                     String[]                       @default([])
+  is_active                    Boolean                        @default(true)
+  created_at                   DateTime                       @default(now()) @db.Timestamptz(6)
+  updated_at                   DateTime                       @default(now()) @db.Timestamptz(6)
+  membership_plan_translations membership_plan_translations[]
+  memberships                  memberships[]
+  special_offers               special_offers[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This table contains exclusion constraints and requires additional setup for migrations. Visit https://pris.ly/d/exclusion-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model memberships {
+  id                                    BigInt                         @id @default(autoincrement())
+  member_id                             BigInt
+  plan_id                               BigInt
+  offer_id                              BigInt?
+  plan_name                             String
+  duration_days                         Int
+  price_charged                         Decimal                        @db.Decimal(12, 2)
+  prepaid_amount                        Decimal                        @default(0) @db.Decimal(12, 2)
+  import_batch_id                       BigInt?
+  start_date                            DateTime                       @db.Date
+  end_date                              DateTime                       @db.Date
+  renewed_from_id                       BigInt?
+  cancelled_at                          DateTime?                      @db.Timestamptz(6)
+  cancelled_by                          BigInt?
+  cancel_reason                         String?
+  created_by                            BigInt?
+  created_at                            DateTime                       @default(now()) @db.Timestamptz(6)
+  attendance                            attendance[]
+  membership_events                     membership_events[]
+  membership_freezes                    membership_freezes[]
+  users_memberships_cancelled_byTousers users?                         @relation("memberships_cancelled_byTousers", fields: [cancelled_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_memberships_created_byTousers   users?                         @relation("memberships_created_byTousers", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  import_batches                        import_batches?                @relation(fields: [import_batch_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  members                               members                        @relation(fields: [member_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  special_offers                        special_offers?                @relation(fields: [offer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  membership_plans                      membership_plans               @relation(fields: [plan_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  memberships                           memberships?                   @relation("membershipsTomemberships", fields: [renewed_from_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  other_memberships                     memberships[]                  @relation("membershipsTomemberships")
+  payment_gateway_transactions          payment_gateway_transactions[]
+  payments                              payments[]
+
+  @@index([end_date], map: "memberships_end_idx", where: raw("(cancelled_at IS NULL)"))
+  @@index([import_batch_id], map: "memberships_import_idx", where: raw("(import_batch_id IS NOT NULL)"))
+  @@index([member_id, end_date(sort: Desc)], map: "memberships_member_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model muscle_group_translations {
+  muscle_group_id Int           @db.SmallInt
+  language        language_code
+  name            String
+  muscle_groups   muscle_groups @relation(fields: [muscle_group_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([muscle_group_id, language])
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model muscle_groups {
+  id                         Int                          @id @default(autoincrement()) @db.SmallInt
+  name                       String                       @unique
+  exercise_secondary_muscles exercise_secondary_muscles[]
+  exercises                  exercises[]
+  muscle_group_translations  muscle_group_translations[]
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model notifications {
+  id         BigInt            @id @default(autoincrement())
+  user_id    BigInt
+  type       notification_type
+  title      String
+  body       String?
+  data       Json              @default("{}")
+  dedupe_key String?
+  is_read    Boolean           @default(false)
+  read_at    DateTime?         @db.Timestamptz(6)
+  created_at DateTime          @default(now()) @db.Timestamptz(6)
+  users      users             @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([user_id, dedupe_key], map: "notifications_dedupe_key", where: raw("(dedupe_key IS NOT NULL)"))
+  @@index([user_id, is_read, created_at(sort: Desc)], map: "notifications_user_idx")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model payment_attachments {
+  id          BigInt   @id @default(autoincrement())
+  payment_id  BigInt
+  file_url    String
+  mime_type   String
+  uploaded_by BigInt
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  payments    payments @relation(fields: [payment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users       users    @relation(fields: [uploaded_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([payment_id], map: "payment_attachments_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model payment_gateway_transactions {
+  id                 BigInt         @id @default(autoincrement())
+  provider           String         @default("chapa")
+  tx_ref             String         @unique
+  member_id          BigInt
+  membership_id      BigInt?
+  payment_type       payment_type   @default(membership)
+  amount             Decimal        @db.Decimal(12, 2)
+  currency           String         @default("ETB") @db.Char(3)
+  status             gateway_status @default(initiated)
+  checkout_url       String?
+  provider_reference String?
+  payment_id         BigInt?        @unique
+  initiated_by       BigInt
+  created_at         DateTime       @default(now()) @db.Timestamptz(6)
+  verified_at        DateTime?      @db.Timestamptz(6)
+  completed_at       DateTime?      @db.Timestamptz(6)
+  users              users          @relation(fields: [initiated_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  members            members        @relation(fields: [member_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  memberships        memberships?   @relation(fields: [membership_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  payments           payments?      @relation(fields: [payment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([member_id, created_at(sort: Desc)], map: "gateway_tx_member_idx")
+  @@index([created_at], map: "gateway_tx_open_idx", where: raw("(status = ANY (ARRAY['initiated'::gateway_status, 'pending'::gateway_status]))"))
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model payments {
+  id                                BigInt                        @id @default(autoincrement())
+  receipt_no                        BigInt                        @unique
+  member_id                         BigInt?
+  membership_id                     BigInt?
+  trainer_id                        BigInt?
+  payment_type                      payment_type
+  method                            payment_method
+  status                            payment_status                @default(pending)
+  amount                            Decimal                       @db.Decimal(12, 2)
+  paid_at                           DateTime                      @default(now()) @db.Timestamptz(6)
+  reference_no                      String?
+  note                              String?
+  recorded_by                       BigInt
+  verified_by                       BigInt?
+  verified_at                       DateTime?                     @db.Timestamptz(6)
+  voided_by                         BigInt?
+  voided_at                         DateTime?                     @db.Timestamptz(6)
+  void_reason                       String?
+  created_at                        DateTime                      @default(now()) @db.Timestamptz(6)
+  payment_attachments               payment_attachments[]
+  payment_gateway_transactions      payment_gateway_transactions?
+  members                           members?                      @relation(fields: [member_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  memberships                       memberships?                  @relation(fields: [membership_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_payments_recorded_byTousers users                         @relation("payments_recorded_byTousers", fields: [recorded_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  trainers                          trainers?                     @relation(fields: [trainer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_payments_verified_byTousers users?                        @relation("payments_verified_byTousers", fields: [verified_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_payments_voided_byTousers   users?                        @relation("payments_voided_byTousers", fields: [voided_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  refunds                           refunds[]
+
+  @@unique([method, reference_no], map: "payments_reference_key", where: raw("((reference_no IS NOT NULL) AND (status <> 'voided'::payment_status))"))
+  @@index([member_id, paid_at(sort: Desc)], map: "payments_member_idx")
+  @@index([membership_id], map: "payments_membership_idx")
+  @@index([paid_at])
+  @@index([paid_at], map: "payments_pending_idx", where: raw("(status = 'pending'::payment_status)"))
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model permissions {
+  id               Int                @id @default(autoincrement()) @db.SmallInt
+  code             String             @unique
+  description      String
+  role_permissions role_permissions[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model push_tokens {
+  id           BigInt   @id @default(autoincrement())
+  user_id      BigInt
+  token        String   @unique
+  platform     String
+  created_at   DateTime @default(now()) @db.Timestamptz(6)
+  last_seen_at DateTime @default(now()) @db.Timestamptz(6)
+  users        users    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id], map: "push_tokens_user_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model qr_tokens {
+  id                                BigInt             @id @default(autoincrement())
+  token_hash                        String             @unique
+  is_active                         Boolean            @unique(map: "qr_tokens_one_active", where: raw("is_active")) @default(true)
+  created_by                        BigInt
+  created_at                        DateTime           @default(now()) @db.Timestamptz(6)
+  revoked_at                        DateTime?          @db.Timestamptz(6)
+  revoked_by                        BigInt?
+  attendance                        attendance[]
+  checkin_attempts                  checkin_attempts[]
+  users_qr_tokens_created_byTousers users              @relation("qr_tokens_created_byTousers", fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  users_qr_tokens_revoked_byTousers users?             @relation("qr_tokens_revoked_byTousers", fields: [revoked_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model receipt_counter {
+  id      Int    @id @default(1) @db.SmallInt
+  last_no BigInt @default(0)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model refresh_tokens {
+  id          BigInt    @id @default(autoincrement())
+  user_id     BigInt
+  token_hash  String    @unique
+  device_info String?
+  created_at  DateTime  @default(now()) @db.Timestamptz(6)
+  expires_at  DateTime  @db.Timestamptz(6)
+  revoked_at  DateTime? @db.Timestamptz(6)
+  users       users     @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id], map: "refresh_tokens_user_idx", where: raw("(revoked_at IS NULL)"))
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model refunds {
+  id          BigInt   @id @default(autoincrement())
+  payment_id  BigInt
+  amount      Decimal  @db.Decimal(12, 2)
+  reason      String
+  approved_by BigInt
+  created_at  DateTime @default(now()) @db.Timestamptz(6)
+  users       users    @relation(fields: [approved_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  payments    payments @relation(fields: [payment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([payment_id], map: "refunds_payment_idx")
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model role_permissions {
+  role_id       Int         @db.SmallInt
+  permission_id Int         @db.SmallInt
+  permissions   permissions @relation(fields: [permission_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  roles         roles       @relation(fields: [role_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([role_id, permission_id])
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model roles {
+  id               Int                @id @default(autoincrement()) @db.SmallInt
+  code             String             @unique
+  name             String
+  role_permissions role_permissions[]
+  users            users[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model set_logs {
+  id             BigInt       @id @default(autoincrement())
+  client_id      String       @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  workout_log_id BigInt
+  set_number     Int          @db.SmallInt
+  reps_done      Int          @db.SmallInt
+  weight_kg      Decimal      @default(0) @db.Decimal(6, 2)
+  is_completed   Boolean      @default(true)
+  completed_at   DateTime     @default(now()) @db.Timestamptz(6)
+  workout_logs   workout_logs @relation(fields: [workout_log_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([workout_log_id, set_number])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model special_offers {
+  id               BigInt            @id @default(autoincrement())
+  plan_id          BigInt?
+  name             String
+  discount_percent Decimal?          @db.Decimal(5, 2)
+  discount_amount  Decimal?          @db.Decimal(12, 2)
+  starts_on        DateTime          @db.Date
+  ends_on          DateTime          @db.Date
+  is_active        Boolean           @default(true)
+  created_by       BigInt?
+  memberships      memberships[]
+  users            users?            @relation(fields: [created_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  membership_plans membership_plans? @relation(fields: [plan_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model staff_profiles {
+  user_id           BigInt            @id
+  job_title         String?
+  employment_status employment_status @default(active)
+  hired_on          DateTime?         @db.Date
+  notes             String?
+  users             users             @relation(fields: [user_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  trainers          trainers?
+}
+
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model trainers {
+  id                         BigInt                       @id @default(autoincrement())
+  user_id                    BigInt                       @unique
+  specialization             String?
+  bio                        String?
+  is_active                  Boolean                      @default(true)
+  fitness_assessments        fitness_assessments[]
+  member_trainer_assignments member_trainer_assignments[]
+  member_workout_plans       member_workout_plans[]
+  payments                   payments[]
+  staff_profiles             staff_profiles               @relation(fields: [user_id], references: [user_id], onDelete: NoAction, onUpdate: NoAction)
+  workout_plans              workout_plans[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
+model users {
+  id                                              BigInt                         @id @default(autoincrement())
+  role_id                                         Int                            @db.SmallInt
+  full_name                                       String
+  phone                                           String                         @unique
+  email                                           String?
+  photo_url                                       String?
+  preferred_language                              language_code                  @default(en)
+  password_hash                                   String?
+  status                                          user_status                    @default(active)
+  activated_at                                    DateTime?                      @db.Timestamptz(6)
+  last_login_at                                   DateTime?                      @db.Timestamptz(6)
+  failed_login_count                              Int                            @default(0)
+  locked_until                                    DateTime?                      @db.Timestamptz(6)
+  created_at                                      DateTime                       @default(now()) @db.Timestamptz(6)
+  updated_at                                      DateTime                       @default(now()) @db.Timestamptz(6)
+  attendance                                      attendance[]
+  audit_logs                                      audit_logs[]
+  auth_codes                                      auth_codes[]
+  body_measurements                               body_measurements[]
+  checkin_attempts                                checkin_attempts[]
+  equipment_maintenance                           equipment_maintenance[]
+  exercise_translations                           exercise_translations[]
+  exercises                                       exercises[]
+  files                                           files[]
+  expenses_expenses_recorded_byTousers            expenses[]                     @relation("expenses_recorded_byTousers")
+  expenses_expenses_voided_byTousers              expenses[]                     @relation("expenses_voided_byTousers")
+  gym_settings                                    gym_settings[]
+  import_batches_import_batches_created_byTousers import_batches[]               @relation("import_batches_created_byTousers")
+  import_batches_import_batches_undone_byTousers  import_batches[]               @relation("import_batches_undone_byTousers")
+  member_notes                                    member_notes[]
+  member_trainer_assignments                      member_trainer_assignments[]
+  members_members_created_byTousers               members[]                      @relation("members_created_byTousers")
+  members_members_manual_status_changed_byTousers members[]                      @relation("members_manual_status_changed_byTousers")
+  members_members_user_idTousers                  members?                       @relation("members_user_idTousers")
+  membership_events                               membership_events[]
+  membership_freezes                              membership_freezes[]
+  membership_plan_translations                    membership_plan_translations[]
+  memberships_memberships_cancelled_byTousers     memberships[]                  @relation("memberships_cancelled_byTousers")
+  memberships_memberships_created_byTousers       memberships[]                  @relation("memberships_created_byTousers")
+  notifications                                   notifications[]
+  payment_attachments                             payment_attachments[]
+  payment_gateway_transactions                    payment_gateway_transactions[]
+  payments_payments_recorded_byTousers            payments[]                     @relation("payments_recorded_byTousers")
+  payments_payments_verified_byTousers            payments[]                     @relation("payments_verified_byTousers")
+  payments_payments_voided_byTousers              payments[]                     @relation("payments_voided_byTousers")
+  push_tokens                                     push_tokens[]
+  qr_tokens_qr_tokens_created_byTousers           qr_tokens[]                    @relation("qr_tokens_created_byTousers")
+  qr_tokens_qr_tokens_revoked_byTousers           qr_tokens[]                    @relation("qr_tokens_revoked_byTousers")
+  refresh_tokens                                  refresh_tokens[]
+  refunds                                         refunds[]
+  special_offers                                  special_offers[]
+  staff_profiles                                  staff_profiles?
+  roles                                           roles                          @relation(fields: [role_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([full_name(ops: raw("gin_trgm_ops"))], map: "users_name_trgm", type: Gin)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+/// This model has constraints using non-default deferring rules and requires additional setup for migrations. Visit https://pris.ly/d/constraint-deferring for more info.
+model workout_day_exercises {
+  id               BigInt         @id @default(autoincrement())
+  day_id           BigInt
+  exercise_id      BigInt
+  position         Int            @db.SmallInt
+  sets             Int            @db.SmallInt
+  target_reps      Int            @db.SmallInt
+  target_reps_max  Int?           @db.SmallInt
+  rest_seconds     Int            @default(60)
+  target_weight_kg Decimal?       @db.Decimal(6, 2)
+  instructions     String?
+  workout_days     workout_days   @relation(fields: [day_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  exercises        exercises      @relation(fields: [exercise_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  workout_logs     workout_logs[]
+
+  @@unique([day_id, position], map: "day_position_unique")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model workout_days {
+  id                    BigInt                  @id @default(autoincrement())
+  plan_id               BigInt
+  weekday               Int                     @db.SmallInt
+  title                 String
+  is_rest               Boolean                 @default(false)
+  notes                 String?
+  workout_day_exercises workout_day_exercises[]
+  workout_plans         workout_plans           @relation(fields: [plan_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  workout_sessions      workout_sessions[]
+
+  @@unique([plan_id, weekday])
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model workout_logs {
+  id                     BigInt                 @id @default(autoincrement())
+  session_id             BigInt
+  exercise_id            BigInt
+  source_day_exercise_id BigInt?
+  position               Int                    @db.SmallInt
+  exercise_name          String
+  target_sets            Int?                   @db.SmallInt
+  target_reps            Int?                   @db.SmallInt
+  target_weight_kg       Decimal?               @db.Decimal(6, 2)
+  rest_seconds           Int?
+  notes                  String?
+  set_logs               set_logs[]
+  exercises              exercises              @relation(fields: [exercise_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  workout_sessions       workout_sessions       @relation(fields: [session_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  workout_day_exercises  workout_day_exercises? @relation(fields: [source_day_exercise_id], references: [id], onUpdate: NoAction)
+
+  @@unique([session_id, position])
+  @@index([exercise_id], map: "workout_logs_exercise_idx")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model workout_plans {
+  id                   BigInt                 @id @default(autoincrement())
+  name                 String
+  description          String?
+  goal                 fitness_goal
+  difficulty           difficulty_level
+  duration_weeks       Int?                   @db.SmallInt
+  days_per_week        Int                    @db.SmallInt
+  trainer_id           BigInt
+  for_member_id        BigInt?
+  is_active            Boolean                @default(true)
+  created_at           DateTime               @default(now()) @db.Timestamptz(6)
+  updated_at           DateTime               @default(now()) @db.Timestamptz(6)
+  member_workout_plans member_workout_plans[]
+  workout_days         workout_days[]
+  members              members?               @relation(fields: [for_member_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  trainers             trainers               @relation(fields: [trainer_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([trainer_id], map: "workout_plans_trainer_idx", where: raw("is_active"))
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+/// This model or at least one of its fields has comments in the database, and requires an additional setup for migrations: Read more: https://pris.ly/d/database-comments
+model workout_sessions {
+  id                   BigInt                @id @default(autoincrement())
+  client_id            String                @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  member_id            BigInt
+  assignment_id        BigInt?
+  day_id               BigInt?
+  session_date         DateTime              @default(dbgenerated("gym_today()")) @db.Date
+  started_at           DateTime              @default(now()) @db.Timestamptz(6)
+  finished_at          DateTime?             @db.Timestamptz(6)
+  status               session_status        @default(in_progress)
+  duration_seconds     Int?                  @default(dbgenerated("\nCASE\n    WHEN (finished_at IS NULL) THEN NULL::integer\n    ELSE (EXTRACT(epoch FROM (finished_at - started_at)))::integer\nEND"))
+  notes                String?
+  workout_logs         workout_logs[]
+  member_workout_plans member_workout_plans? @relation(fields: [assignment_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  workout_days         workout_days?         @relation(fields: [day_id], references: [id], onUpdate: NoAction)
+  members              members               @relation(fields: [member_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([member_id, session_date(sort: Desc)], map: "sessions_member_idx")
+}
+
+view v_member_status {
+  member_id             BigInt?
+  membership_code       String?
+  full_name             String?
+  phone                 String?
+  email                 String?
+  status                String?
+  current_membership_id BigInt?
+  membership_end_date   DateTime? @db.Date
+  never_had_membership  Boolean?
+}
+
+view v_membership_balance {
+  membership_id         BigInt?
+  member_id             BigInt?
+  price_charged         Decimal? @db.Decimal(12, 2)
+  prepaid_amount        Decimal? @db.Decimal(12, 2)
+  collected             Decimal? @db.Decimal
+  awaiting_verification Decimal? @db.Decimal
+  outstanding           Decimal? @db.Decimal
+  not_yet_paid          Decimal? @db.Decimal
+  overpaid              Decimal? @db.Decimal
+}
+
+view v_expiring_memberships {
+  membership_id BigInt?
+  member_id     BigInt?
+  full_name     String?
+  phone         String?
+  end_date      DateTime? @db.Date
+  days_left     Int?
+  bucket        String?
+}
+
+view v_today_checkins {
+  id              BigInt?
+  member_id       BigInt?
+  membership_code String?
+  full_name       String?
+  checked_in_at   DateTime?       @db.Timestamptz(6)
+  checked_out_at  DateTime?       @db.Timestamptz(6)
+  check_in_method checkin_method?
+  auto_closed     Boolean?
+}
+
+view v_gym_busy_now {
+  inside_now Int?
+  capacity   Int?
+  pct_full   Decimal? @db.Decimal
+  level      String?
+}
+
+view v_busy_by_hour {
+  weekday      Int?
+  hour         Int?
+  avg_checkins Decimal? @db.Decimal
+}
+
+view v_daily_revenue {
+  day          DateTime?       @db.Date
+  payment_type payment_type?
+  method       payment_method?
+  revenue      Decimal?        @db.Decimal
+  payments     BigInt?
+}
+
+view v_daily_refunds {
+  day      DateTime? @db.Date
+  refunded Decimal?  @db.Decimal
+  refunds  BigInt?
+}
+
+view v_monthly_finance {
+  month      DateTime? @db.Date
+  revenue    Decimal?  @db.Decimal
+  refunds    Decimal?  @db.Decimal
+  expenses   Decimal?  @db.Decimal
+  net_profit Decimal?  @db.Decimal
+}
+
+view v_pending_payments {
+  id               BigInt?
+  receipt_no       BigInt?
+  payment_type     payment_type?
+  method           payment_method?
+  amount           Decimal?        @db.Decimal(12, 2)
+  reference_no     String?
+  paid_at          DateTime?       @db.Timestamptz(6)
+  member_name      String?
+  recorded_by_name String?
+}
+
+view v_member_attendance_stats {
+  member_id           BigInt?
+  total_visits        Int?
+  visits_this_week    Int?
+  visits_this_month   Int?
+  last_visit          DateTime? @db.Date
+  avg_visits_per_week Decimal?  @db.Decimal
+}
+
+view v_strength_progress {
+  member_id      BigInt?
+  exercise_id    BigInt?
+  exercise_name  String?
+  session_date   DateTime? @db.Date
+  best_weight_kg Decimal?  @db.Decimal
+  total_reps     BigInt?
+  sets_done      BigInt?
+}
+
+view v_weekly_completion {
+  member_id           BigInt?
+  assignment_id       BigInt?
+  planned_days        Int?    @db.SmallInt
+  completed_this_week Int?
+}
+
+view v_current_trainer {
+  member_id  BigInt?
+  trainer_id BigInt?
+  since      DateTime? @db.Date
+}
+
+enum assignment_status {
+  active
+  paused
+  ended
+}
+
+enum checkin_method {
+  qr
+  manual
+}
+
+enum checkin_result {
+  success
+  expired
+  suspended
+  frozen
+  inactive
+  already_checked_in
+  already_checked_out
+  invalid_qr
+  not_checked_in
+}
+
+enum code_channel {
+  email
+  sms
+}
+
+enum code_purpose {
+  activation
+  password_reset
+}
+
+enum difficulty_level {
+  beginner
+  intermediate
+  advanced
+}
+
+enum employment_status {
+  active
+  on_leave
+  terminated
+}
+
+enum equipment_condition {
+  good
+  needs_service
+  broken
+  retired
+}
+
+enum exercise_type {
+  strength
+  cardio
+  mobility
+}
+
+enum expense_category {
+  rent
+  electricity
+  water
+  salaries
+  equipment_purchase
+  equipment_maintenance
+  cleaning
+  other
+}
+
+enum fitness_goal {
+  muscle_building
+  weight_loss
+  strength
+  general_fitness
+  endurance
+  body_recomposition
+}
+
+enum gateway_status {
+  initiated
+  pending
+  success
+  failed
+  cancelled
+  expired
+}
+
+enum gender_type {
+  male
+  female
+  other
+}
+
+enum import_status {
+  previewed
+  committed
+  undone
+  partially_undone
+  failed
+}
+
+enum language_code {
+  en
+  am
+  om
+}
+
+enum member_manual_status {
+  none
+  suspended
+  frozen
+  inactive
+}
+
+enum membership_event {
+  assigned
+  renewed
+  extended
+  frozen
+  unfrozen
+  suspended
+  cancelled
+  price_override
+}
+
+enum notification_type {
+  membership_expiring
+  membership_expired
+  new_registration
+  payment_received
+  payment_pending
+  outstanding_payment
+  member_inactive
+  member_assigned
+  plan_assigned
+  plan_updated
+  workout_completed
+  member_off_plan
+  plan_ending
+  workout_today
+  renewal_reminder
+  alert
+}
+
+enum payment_method {
+  cash
+  bank_transfer
+  telebirr
+  online
+}
+
+enum payment_status {
+  pending
+  verified
+  voided
+}
+
+enum payment_type {
+  membership
+  personal_training
+  product_sale
+  other
+}
+
+enum session_status {
+  in_progress
+  completed
+  abandoned
+}
+
+enum user_status {
+  active
+  disabled
+}
+
+enum file_purpose {
+  payment_proof
+  expense_receipt
+  avatar
+  logo
+}
+
+model files {
+  id          BigInt       @id @default(autoincrement())
+  uploaded_by BigInt
+  purpose     file_purpose
+  mime_type   String
+  size_bytes  Int
+  storage_key String       @unique
+  created_at  DateTime     @default(now()) @db.Timestamptz(6)
+  users       users        @relation(fields: [uploaded_by], references: [id], onDelete: NoAction, onUpdate: NoAction)
+
+  @@index([uploaded_by, created_at(sort: Desc)], map: "files_uploaded_by_idx")
+}

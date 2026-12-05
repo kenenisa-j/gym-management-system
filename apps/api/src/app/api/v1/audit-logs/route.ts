@@ -1,0 +1,19 @@
+import { NextRequest } from "next/server";
+import { parseQuery } from "@/lib/http/request";
+import { paginated, withErrorHandling } from "@/lib/http/response";
+import { requirePermission } from "@/lib/auth/guards";
+import { listAuditLogsQuerySchema } from "@/validators/admin";
+import { listAuditLogs } from "@/services/admin.service";
+
+export const GET = withErrorHandling(async (request: NextRequest) => {
+  await requirePermission(request, "audit.view");
+  const query = parseQuery(request, listAuditLogsQuerySchema);
+  const result = await listAuditLogs(query);
+  return paginated(
+    result.items,
+    result.page,
+    result.limit,
+    result.total,
+    "Audit logs retrieved"
+  );
+});
