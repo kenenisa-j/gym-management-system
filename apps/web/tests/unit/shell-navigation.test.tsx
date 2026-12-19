@@ -97,7 +97,7 @@ describe("navigation permission filtering and active route detection", () => {
 });
 
 describe("application shell components", () => {
-  it("renders sidebar branding, active state, unread badge, and Stronger Together card", () => {
+  it("renders sidebar branding, active state, and unread badge", () => {
     const groups = getVisibleNavigationGroups({
       permissions: ["members.read", "finance.view"],
       member: null,
@@ -108,7 +108,7 @@ describe("application shell components", () => {
     );
 
     expect(html).toContain(en.shell.brand.shortName);
-    expect(html).toContain(en.shell.promo.title);
+    expect(html).toContain(en.shell.brand.subtitle);
     expect(html).toContain("7");
     expect(html).toContain('aria-current="page"');
     expect(html).not.toContain("<img");

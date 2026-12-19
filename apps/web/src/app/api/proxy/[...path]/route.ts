@@ -62,6 +62,14 @@ async function handleProxyRequest(
   if (accept) {
     forwardedHeaders.set("accept", accept);
   }
+  const acceptLanguage = request.headers.get("accept-language");
+  if (acceptLanguage) {
+    forwardedHeaders.set("accept-language", acceptLanguage);
+  }
+  const idempotencyKey = request.headers.get("idempotency-key");
+  if (idempotencyKey) {
+    forwardedHeaders.set("idempotency-key", idempotencyKey);
+  }
 
   const method = request.method as "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
   const bodyBuffer =

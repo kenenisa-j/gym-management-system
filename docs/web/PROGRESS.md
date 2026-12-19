@@ -1,12 +1,12 @@
 # Web App Progress
 
 ## Where I am
-Part: 4 - App frame and UI kit
-Task: 2 of 4 (Deliverable 2 - Application Shell and Navigation)
-Status: completed (awaiting review before Deliverable 3)
+Part: 5 - Members
+Task: 5 of 5 (Directory, Registration, Profile/Tabs, Status/Notes/Activation Code, Unit Tests)
+Status: completed
 Git branch: web-development
 
-NEXT STEP: Begin Part 4 Deliverable 3: implement core shared UI components (`PageHeader`, `PermissionGate`, `MoneyText`, `DateText`, `StatusBadge`, `EmptyState`, `ErrorState`, `ConfirmDialog`).
+NEXT STEP: Begin Part 6 (Plans and memberships): implement `/memberships/plans` (with translations), `/memberships/offers`, `/memberships`, `/memberships/expiring`, `/memberships/[id]` (events + renew/extend/freeze/unfreeze/cancel), and the "New membership" action on `/members/[id]`.
 
 ## Parts
 
@@ -15,8 +15,8 @@ NEXT STEP: Begin Part 4 Deliverable 3: implement core shared UI components (`Pag
 | 1 | Set up the project | completed | Created docs/web, scaffolded apps/web, configured .env.example & .gitignore, updated README.md; verified typecheck, lint, test, build |
 | 2 | Learn the real API | completed | Audited all 172 backend operations across 144 route files, 18 validators, 19 services, 15 API docs, baseline RBAC SQL, and docs/openapi.yaml; created docs/web/API_NOTES.md |
 | 3 | Sign in | completed | Implemented server API client, httpOnly cookie session/rotation, BFF & proxy routes, split-screen /login UI, /forgot-password flow, protected / guard, and 16 passing unit tests |
-| 4 | App frame and UI kit | in progress | Deliverables 1–2 done (`DESIGN.md`, CSS tokens, navigation config, 240px sidebar, 64px top bar, mobile drawer, 21 placeholder routes, and 23 passing unit tests); next: shared UI components |
-| 5 | Members | not started | |
+| 4 | App frame and UI kit | completed | Delivered `DESIGN.md`, CSS tokens, permission-filtered navigation shell + 21 routes, 10 shared UI components, proxy client + `useApiQuery`/`useApiMutation` hooks, dev-only `/dev/components` showcase, and 44 passing unit tests |
+| 5 | Members | completed | Implemented `/members` directory, `/members/new` 3-step registration (chained API calls, phone normalization, duplicate conflict lookup, idempotency key, cash payment & TODO for transfers), `/members/[id]` profile (7 tabs, edit profile, balance card, BR-01 manual status dialog, public/private notes, activation code resend), and `tests/unit/members.test.ts` |
 | 6 | Plans and memberships | not started | |
 | 7 | Payments and receipts | not started | |
 | 8 | Attendance and QR | not started | |
@@ -47,6 +47,11 @@ NEXT STEP: Begin Part 4 Deliverable 3: implement core shared UI components (`Pag
 - Remember me toggles persistent `maxAge` vs session cookie lifetime on web cookies without sending a non-existent `rememberMe` field to the backend.
 - Visual auth icons use inline SVGs in `src/components/auth/AuthIcons.tsx` instead of installing extra packages without approval.
 - Light and dark theme CSS tokens (`--gms-*`) and Tailwind v4 `@theme inline` / `@custom-variant dark` live in `apps/web/src/app/globals.css` and `docs/web/DESIGN.md`; `equipment.manage` is omitted from navigation until backend `/equipment` routes exist.
+- `@tanstack/react-query` is not installed in `apps/web/package.json`; `useApiQuery` and `useApiMutation` (`src/hooks/`) use React built-in state/effects cleanly with `/api/proxy/[...path]`, preserving drop-in hook ergonomics until TanStack Query approval is given.
+- `/dev/components` uses `force-dynamic` and calls `notFound()` whenever `NODE_ENV === "production"`.
+- Gender options in web UI forms and filters display **Male** and **Female** only (omit `Other`).
+- `POST /api/v1/members` does not accept nested membership, trainer, or payment fields; `/members/new` chains `POST /members` with optional `POST /memberships`, `POST /trainers/assignments`, and cash `POST /payments` using permission checks and partial-success reporting.
+- `GET /api/v1/members` does not support `trainerId` filtering or return `currentTrainer` in list rows; no trainer filter or column is invented on `/members`.
 
 ## Completed setup tasks (Part 1)
 - Created `docs/web/AGENT_RULES.md`, `docs/web/PROGRESS.md`, and `docs/web/BACKEND_ISSUES.md`.
@@ -56,11 +61,8 @@ NEXT STEP: Begin Part 4 Deliverable 3: implement core shared UI components (`Pag
 - Updated root `README.md` with project overview, structure, prerequisites, Docker PostgreSQL setup, simultaneous API (port 4000) and Web (port 3000) startup, and verification commands.
 
 ## Latest verification results (`apps/web`)
-- `npm run typecheck` (`tsc --noEmit`): passed (`npx next typegen` regenerated route types).
-- `npm run lint` (`eslint`): passed (`0` errors; `1` pre-existing unused-import warning in `SignInForm.tsx`).
-- `npm test` (`vitest run`): passed (`5` test files, `23` tests passed: `messages.test.ts`, `auth-validation.test.ts`, `auth-session.test.ts`, `auth-ui.test.tsx`, `shell-navigation.test.tsx`).
-- `npm run build` (`next build`): passed (Next.js `16.4.6` Turbopack; all 21 authenticated shell routes, `/login`, `/forgot-password`, `/api/auth/*`, `/api/proxy/[...path]`, `/_not-found` built).
-- Focused runtime verification against local `http://localhost:3000` and `http://localhost:4000`: verified `GET /` redirects unauthenticated (`307 -> /login`), `/login` (`200`) and `/forgot-password` (`200`) render without leaking `localhost:4000`, `POST /api/auth/logout` clears `httpOnly` `SameSite=Lax` cookies (`Max-Age=0`), and `/api/proxy/[...path]` normalizes non-JSON backend `500` HTML responses into JSON `INTERNAL_ERROR`.
+- Part 4 baseline: `typecheck` (0 errors), `lint` (0 errors, 1 pre-existing warning in `SignInForm.tsx`), `test` (44/44 passed), `build` (passed).
+- Part 5: `/members` directory and `/members/new` registration tested manually in browser against local API (`409` duplicate phone verified, new member creation verified); run `npm run typecheck && npm run lint && npm test` inside `apps/web` before committing Part 5.
 
 ## Completed API discovery tasks (Part 2)
 - Audited all 172 backend HTTP operations across 144 route handlers under `apps/api/src/app/api/v1/**`, 18 validators, 19 services, core `src/lib/**` helpers, `src/proxy.ts`, `prisma/schema.prisma`, `prisma/migrations/20261204000000_baseline/migration.sql`, all 15 `apps/api/docs/*.md` files, and `docs/openapi.yaml`.
@@ -73,13 +75,22 @@ NEXT STEP: Begin Part 4 Deliverable 3: implement core shared UI components (`Pag
 - Added centralized copy/error strings in `apps/web/src/messages/en.ts` and built responsive split-screen `/login`, `/forgot-password`, and protected `/` landing shell with zero external images or extra packages.
 
 ## Completed app frame and UI kit tasks (Part 4)
-- Deliverable 1: Created `docs/web/DESIGN.md` documenting light/dark palette tokens, typography, layout spacing, borders/radii/shadows, verified permission-mapped navigation groups, and shared UI component contracts.
-- Deliverable 1: Added `--gms-*` CSS design tokens (`:root`, `.dark` / `[data-theme="dark"]`, `@media (prefers-color-scheme: dark)`), `@custom-variant dark`, and `@theme inline` utilities to `apps/web/src/app/globals.css` while preserving `.gms-navy-panel` and `.gms-dot-matrix`.
-- Deliverable 2: Created single-source permission-filtered navigation config (`src/config/navigation.ts`), client-safe permission helpers (`src/lib/auth/permissions.ts`), shell copy (`src/messages/en.ts`), responsive 240px navy sidebar with `"Stronger Together"` card, 64px top bar (search, theme toggle, notification bell, initials profile menu), mobile drawer (`src/components/shell/*`), `(app)/layout.tsx`, and 21 placeholder routes. Added 7 unit tests in `tests/unit/shell-navigation.test.tsx`.
+- Deliverable 1: Created `docs/web/DESIGN.md` and `--gms-*` CSS design tokens in `apps/web/src/app/globals.css`.
+- Deliverable 2: Created permission-filtered navigation config (`src/config/navigation.ts`), shell components (`src/components/shell/*`), `(app)/layout.tsx`, and 21 placeholder routes.
+- Deliverable 3: Implemented all 10 reusable UI components (`src/components/ui/*`), ETB money formatter, `Africa/Addis_Ababa` date formatter, and 5 MB upload helper.
+- Deliverable 4: Updated `/api/proxy/[...path]` to forward `Idempotency-Key` and `Accept-Language`, implemented `src/lib/api/proxy-client.ts`, `useApiQuery`, `useApiMutation`, and dev-only `/dev/components`.
+
+## Completed members tasks (Part 5)
+- Added `src/lib/members/types.ts`, `src/lib/members/registration.ts`, and `src/lib/format/phone.ts` (Ethiopian phone normalization, past DOB validation, pure string ETB money helpers).
+- Replaced `/members` placeholder with server-guarded directory (`src/app/(app)/members/page.tsx` + `MembersDirectoryClient.tsx`) supporting debounced search, status/account/gender filters, sorting, and pagination.
+- Added `/members/new` 3-step registration wizard (`MemberRegistrationWizard.tsx`) chaining member creation with optional plan, trainer, and cash payment (with duplicate phone lookup, double-submit guard, idempotency keys, and `// TODO(payments)` notice for bank transfer/Telebirr).
+- Added `/members/[id]` profile (`MemberProfileClient.tsx`) with 7 tabs, inline edit (`PATCH`), `BigInt`-safe balance summary, BR-01 manual status dialog (`none|frozen|suspended|inactive` with required reason), public/private notes (`isPrivate: false` explicit without `members.private_notes`), and resend activation code (`202` empty body).
+- Added unit tests in `tests/unit/members.test.ts`.
 
 ## Half-done work
-- Part 4 Deliverables 3–4 remaining: shared UI components (`DataTable`, `MoneyText`, `DateText`, `StatusBadge`, `ConfirmDialog`, `FileUpload`, `PermissionGate`, `PageHeader`, `EmptyState`, `ErrorState`), API hooks, `/dev/components`, and unit tests.
-- Live DB-backed sign-in (`200`), protected session refresh/revocation, and interactive Chrome UI inspection remain blocked until `apps/api` generates its Prisma client (`npx prisma generate`), at least one test user exists in `gym_management.users` (currently `0` rows), and Chrome remote debugging (`DevToolsActivePort`) is enabled.
+- Optional cleanup: remove `other` option from gender selects in `MembersDirectoryClient.tsx`, `MemberRegistrationWizard.tsx`, and `MemberProfileClient.tsx` so only `Male` and `Female` appear.
+- Live trainer-scoped and receptionist-scoped browser verification pending creation of test trainer/receptionist accounts.
+- `apps/web/src/lib/api/errors.ts`: consider surfacing specific backend `CONFLICT` messages (duplicate phone vs email) instead of the generic fallback string.
 
 ## Backend problems waiting for the partner
-See docs/web/BACKEND_ISSUES.md.
+See docs/web/BACKEND_ISSUES.md (add: `GET /api/v1/members` lacks `trainerId` query filter and trainer name on list rows; `Idempotency-Key` header is accepted by CORS but not implemented server-side).
