@@ -1,3 +1,6 @@
+import { membershipsEn } from "./memberships.en";
+import { paymentsEn } from "./payments.en";
+
 export const en = {
   app: {
     name: "Gym Management System",
@@ -699,4 +702,6 @@ export const en = {
       },
     },
   },
+  memberships: membershipsEn,
+  payments: paymentsEn,
 } as const;
