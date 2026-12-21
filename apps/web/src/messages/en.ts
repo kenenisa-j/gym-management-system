@@ -1,5 +1,7 @@
 import { membershipsEn } from "./memberships.en";
 import { paymentsEn } from "./payments.en";
+import { attendanceEn } from "./attendance.en";
+import { financeEn } from "./finance.en";
 
 export const en = {
   app: {
@@ -704,4 +706,6 @@ export const en = {
   },
   memberships: membershipsEn,
   payments: paymentsEn,
+  attendance: attendanceEn,
+  finance: financeEn,
 } as const;
